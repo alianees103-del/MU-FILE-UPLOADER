@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>File Uploader</title>
+  <style>
+    body { font-family: Arial; max-width: 600px; margin: 20px auto; }
+    input, button { display: block; margin: 10px 0; padding: 8px; width: 100%; }
+    img { max-width: 150px; margin: 5px; }
+  </style>
+</head>
+<body>
+
+<h2>Supabase File Uploader</h2>
+
+<div id="auth">
+  <input id="email" placeholder="Email">
+  <input id="password" type="password" placeholder="Password">
+  <button id="signup">Sign Up</button>
+  <button id="signin">Sign In</button>
+  <button id="signout">Sign Out</button>
+  <p id="userInfo">Not signed in</p>
+</div>
+
+<hr>
+
+<div id="uploadSection">
+  <input type="file" id="fileInput">
+  <button id="uploadBtn">Upload File</button>
+</div>
+
+<h3>Your Files</h3>
+<div id="files"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js/dist/umd/supabase.min.js"></script>
+<script>
+  const SUPABASE_URL = "https://ocqnzyjqxxrruvbogung.supabase.co";
+  const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9jcW56eWpxeHhycnV2Ym9ndW5nIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjE2NTQ2ODEsImV4cCI6MjA3NzIzMDY4MX0.upJ8MSKDTi54y1ckX-qj50wX4e_CJVPmwGT009UbQgg";
+
+  const supabase = supabaseJs.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  const emailInput = document.getElementById('email');
+  const passInput = document.getElementById('password');
+  const userInfo = document.getElementById('userInfo');
+  const fileInput = document.getElementById('fileInput');
+  const filesDiv = document.getElementById('files');
+
+  async function refreshUser() {
+    const user = supabase.auth.user();
+    userInfo.textContent = user ? `Signed in as ${user.email}` : 'Not signed in';
+    if (user) await listFiles();
+  }
+
+  document.getElementById('signup').onclick = async () => {
+    const { error } = await supabase.auth.signUp({ email: emailInput.value, password: passInput.value });
+    if (error) alert(error.message); else alert('Check your email for confirmation');
+    refreshUser();
+  };
+
+  document.getElementById('signin').onclick = async () => {
+    const { error } = await supabase.auth.signIn({ email: emailInput.value, password: passInput.value });
+    if (error) alert(error.message); else alert('Signed in!');
+    refreshUser();
+  };
+
+  document.getElementById('signout').onclick = async () => {
+    await supabase.auth.signOut();
+    refreshUser();
+  };
+
+  document.getElementById('uploadBtn').onclick = async () => {
+    const file = fileInput.files[0];
+    if (!file) return alert('Select a file first');
+    const user = supabase.auth.user();
+    if (!user) return alert('Please sign in first');
+
+    const filename = `${user.id}/${Date.now()}_${file.name}`;
+    const { error } = await supabase.storage.from('uploads').upload(filename, file);
+    if (error) return alert('Upload error: ' + error.message);
+    alert('Uploaded!');
+    await listFiles();
+  };
+
+  async function listFiles() {
+    filesDiv.innerHTML = 'Loading...';
+    const user = supabase.auth.user();
+    if (!user) { filesDiv.innerHTML = 'Sign in to see files.'; return; }
+
+    const { data, error } = await supabase.storage.from('uploads').list(`${user.id}/`);
+    if (error) { filesDiv.innerHTML = 'List error: ' + error.message; return; }
+
+    filesDiv.innerHTML = '';
+    for (const f of data) {
+      const publicURL = supabase.storage.from('uploads').getPublicUrl(f.name).publicURL;
+      const link = document.createElement('div');
+      link.innerHTML = `<a href="${publicURL}" target="_blank">${f.name.split('/').pop()}</a>`;
+      if (/\.(jpg|jpeg|png|gif|webp)$/i.test(f.name)) {
+        const img = document.createElement('img');
+        img.src = publicURL;
+        link.appendChild(img);
+      }
+      filesDiv.appendChild(link);
+    }
+  }
+
+  refreshUser();
+  supabase.auth.onAuthStateChange(() => refreshUser());
+</script>
+
+</body>
+</html>
